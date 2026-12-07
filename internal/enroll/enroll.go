@@ -50,7 +50,7 @@ func Run(serverURL, token string) error {
 	body := enrollRequest{
 		EnrollmentToken: token,
 		Hostname:        hostname,
-		OSType:          runtime.GOOS,
+		OSType:          normalizeOSType(runtime.GOOS),
 		OSVersion:       osVersion,
 		SerialNumber:    serial,
 	}
@@ -123,6 +123,19 @@ func LoadConfig() (*Config, error) {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+func normalizeOSType(goos string) string {
+	switch goos {
+	case "darwin":
+		return "macos"
+	case "linux":
+		return "linux"
+	case "windows":
+		return "windows"
+	default:
+		return "other"
+	}
+}
 
 func run(name string, args ...string) string {
 	out, err := exec.Command(name, args...).Output()
