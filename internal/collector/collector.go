@@ -35,7 +35,7 @@ type Posture struct {
 func Collect() (*Posture, error) {
 	p := &Posture{
 		Timestamp: time.Now().UTC(),
-		OSType:    runtime.GOOS,
+		OSType:    normalizeOSType(runtime.GOOS),
 	}
 
 	p.Hostname = run("hostname")
@@ -54,6 +54,19 @@ func Collect() (*Posture, error) {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+func normalizeOSType(goos string) string {
+	switch goos {
+	case "darwin":
+		return "macos"
+	case "linux":
+		return "linux"
+	case "windows":
+		return "windows"
+	default:
+		return "other"
+	}
+}
 
 func run(name string, args ...string) string {
 	out, err := exec.Command(name, args...).Output()
