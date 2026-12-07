@@ -13,8 +13,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vinmnit159/manzen-mdm-agent/internal/collector"
-	"github.com/vinmnit159/manzen-mdm-agent/internal/enroll"
+	"github.com/cloudanzen/manzen-mdm-agent/internal/collector"
+	"github.com/cloudanzen/manzen-mdm-agent/internal/enroll"
 )
 
 // checkinRequest is the payload sent to POST /api/agent/checkin

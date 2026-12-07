@@ -1,4 +1,4 @@
-module github.com/vinmnit159/manzen-mdm-agent
+module github.com/cloudanzen/manzen-mdm-agent
 
 go 1.22
 
