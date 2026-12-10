@@ -1,0 +1,38 @@
+# Every pull request names a Notion ticket (BUG-, TASK- or REQ-), so Notion
+# links it to the ticket and moves the ticket's status. Required on the
+# default branch; see "Branches and pull requests" in CLAUDE.md.
+#   Branch:   <type>/<ID>-<slug>    fix/BUG-50-framework-list
+#   PR title: [<ID>] <summary>      [BUG-50] fix: framework list is empty
+name: Notion ticket
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  notion-ticket:
+    name: Notion ticket
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Branch and title name the same Notion ticket
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [[ "$AUTHOR" == "dependabot[bot]" ]]; then
+            echo "Dependabot update: no ticket needed."; exit 0
+          fi
+          if [[ ! "$BRANCH" =~ ^([a-z]+/)?((BUG|TASK|REQ)-[0-9]+)(-|$) ]]; then
+            echo "::error::Branch '$BRANCH' must name a Notion ticket: <type>/<ID>-<slug>, e.g. fix/BUG-50-framework-list (ID in capitals)."
+            exit 1
+          fi
+          id="${BASH_REMATCH[2]}"
+          if [[ "$TITLE" != "[$id] "* ]]; then
+            echo "::error::PR title must start with '[$id] ' (the branch's ticket), e.g. '[$id] fix: short summary'. Edit the title; this check reruns."
+            exit 1
+          fi
+          echo "Linked to Notion ticket $id."
