@@ -12,7 +12,7 @@ import (
 	"github.com/cloudanzen/manzen-mdm-agent/internal/enroll"
 )
 
-const version = "0.1.0"
+const version = "0.1.1"
 
 func main() {
 	var (
