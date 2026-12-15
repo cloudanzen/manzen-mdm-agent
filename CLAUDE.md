@@ -34,3 +34,10 @@
 - Current: `v1.0.0` (baseline set 2026-04-04)
 - Versioned independently
 - Release via `v*` git tags → GitHub Release workflow
+
+## Branches and pull requests
+Every pull request names a Notion ticket (`BUG-`, `TASK-` or `REQ-` ID). The required `Notion ticket` check blocks merging otherwise.
+- Branch: `<type>/<ID>-<slug>`, e.g. `fix/BUG-50-framework-list`
+- PR title: `[<ID>] <summary>` with the branch's ID, e.g. `[BUG-50] fix: framework list is empty`
+
+Notion links the PR to the ticket from the title and updates the ticket's status. If you don't have a ticket ID, ask for one; never invent one.
