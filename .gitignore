@@ -5,3 +5,6 @@ dist/
 vendor/
 .DS_Store
 config.json
+
+# Local build output (go build ./cmd/agent)
+/manzen-agent

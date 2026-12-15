@@ -70,8 +70,11 @@ echo "==> Enrolling device..."
 "$INSTALL_PATH" enroll --token "$TOKEN" --server "$SERVER_URL"
 
 echo "==> Installing LaunchDaemon..."
-launchctl bootout "system/com.manzen.agent" >/dev/null 2>&1 || \
-  launchctl unload -w "$PLIST_PATH" >/dev/null 2>&1 || true
+# Stop a previous install. bootout also stops one started by the old
+# "launchctl load -w"; it fails when nothing is loaded, which is fine.
+# Don't fall back to "unload -w": it marks the service disabled, and the
+# bootstrap below would then fail.
+launchctl bootout "system/com.manzen.agent" >/dev/null 2>&1 || true
 
 XML_ESCAPE_SERVER_URL="$(printf '%s' "$SERVER_URL" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
 cat > "$PLIST_PATH" <<EOF
@@ -102,9 +105,16 @@ cat > "$PLIST_PATH" <<EOF
 </dict>
 </plist>
 EOF
+chown root:wheel "$PLIST_PATH"
 chmod 0644 "$PLIST_PATH"
 
-launchctl bootstrap system "$PLIST_PATH"
+# Clear a "disabled" flag left by an earlier "unload -w", then start. bootout
+# can finish just after it returns, so retry the bootstrap once.
+launchctl enable "system/com.manzen.agent"
+if ! launchctl bootstrap system "$PLIST_PATH" 2>/dev/null; then
+  sleep 2
+  launchctl bootstrap system "$PLIST_PATH"
+fi
 
 echo ""
 echo "✅ Manzen MDM Agent installed and running."
