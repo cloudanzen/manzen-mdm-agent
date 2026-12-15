@@ -1,9 +1,8 @@
 # Manzen MDM Agent
 
-A lightweight, open-source Go agent for macOS endpoints. It collects device security posture data every 15 minutes and reports it to the [Manzen ISMS backend](https://github.com/vinmnit159/isms-backend), where it drives automatic risk creation, compliance evidence, and the Computers dashboard.
+A lightweight, open-source Go agent for macOS endpoints. It collects device security posture data every 15 minutes and reports it to the Manzen ISMS backend, where it drives automatic risk creation, compliance evidence, and the Computers dashboard.
 
-**Live backend:** `https://ismsbackend.bitcoingames1346.com`  
-**Live frontend:** `https://isms.bitcoingames1346.com`
+**Live API:** `https://api.cloudanzen.com`
 
 ---
 
@@ -42,7 +41,8 @@ User runs install.sh --token <TOKEN>
 Backend validates token, creates Asset record, issues API key
    │
    ▼
-Agent saves config (~/.manzen-agent/config.json)
+Agent saves config (~/.manzen-agent/config.json, or
+/Library/Application Support/ManzenAgent/config.json as root)
    │  deviceId + apiKey stored locally
    ▼
 LaunchDaemon installed — agent runs every 15 min forever
@@ -63,13 +63,13 @@ LaunchDaemon installed — agent runs every 15 min forever
 Go to **Manzen → Integrations → Manzen MDM Agent**, create an enrollment token, and copy the install command. It looks like:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vinmnit159/manzen-mdm-agent/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh \
   -o /tmp/manzen-install.sh
 sudo bash /tmp/manzen-install.sh --token <YOUR_ONE_TIME_TOKEN>
 ```
 
 The script:
-1. Downloads the correct binary for your architecture from the latest GitHub release
+1. Detects Apple Silicon or Intel architecture and downloads the matching binary for the latest GitHub release
 2. Runs `manzen-agent enroll` to register the device and receive an API key
 3. Installs a `LaunchDaemon` at `/Library/LaunchDaemons/com.manzen.agent.plist` so the agent runs automatically on boot
 
@@ -80,7 +80,7 @@ Logs are written to `/var/log/manzen-agent.log`.
 ## Build from source
 
 ```bash
-git clone git@github.com:vinmnit159/manzen-mdm-agent.git
+git clone git@github.com:cloudanzen/manzen-mdm-agent.git
 cd manzen-mdm-agent
 
 # Build for your current machine
@@ -167,7 +167,7 @@ Loads the saved config, collects posture, and POSTs to `/api/agent/checkin`. The
 - `X-Agent-Signature` HMAC-SHA256 of `"<deviceId>:<unix_timestamp>"` using the API key as the secret
 
 **`scripts/install.sh`**  
-Detects architecture, downloads the matching binary from the latest GitHub release, runs enrollment, and writes a `launchctl` plist.
+Detects Apple Silicon or Intel architecture, downloads the matching binary from the latest GitHub release, runs enrollment, and writes a `launchctl` plist.
 
 ---
 

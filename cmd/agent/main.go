@@ -7,9 +7,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/vinmnit159/manzen-mdm-agent/internal/checkin"
-	"github.com/vinmnit159/manzen-mdm-agent/internal/collector"
-	"github.com/vinmnit159/manzen-mdm-agent/internal/enroll"
+	"github.com/cloudanzen/manzen-mdm-agent/internal/checkin"
+	"github.com/cloudanzen/manzen-mdm-agent/internal/collector"
+	"github.com/cloudanzen/manzen-mdm-agent/internal/enroll"
 )
 
 const version = "0.1.0"
@@ -18,14 +18,14 @@ func main() {
 	var (
 		enrollCmd    = flag.NewFlagSet("enroll", flag.ExitOnError)
 		enrollToken  = enrollCmd.String("token", "", "One-time enrollment token (required)")
-		enrollServer = enrollCmd.String("server", "https://ismsbackend.bitcoingames1346.com", "ISMS backend URL")
+		enrollServer = enrollCmd.String("server", "https://api.cloudanzen.com", "ISMS backend URL")
 
 		daemonCmd      = flag.NewFlagSet("daemon", flag.ExitOnError)
-		daemonServer   = daemonCmd.String("server", "https://ismsbackend.bitcoingames1346.com", "ISMS backend URL")
+		daemonServer   = daemonCmd.String("server", "https://api.cloudanzen.com", "ISMS backend URL")
 		daemonInterval = daemonCmd.Duration("interval", 15*time.Minute, "Check-in interval (e.g. 15m, 1h)")
 
 		checkinCmd    = flag.NewFlagSet("checkin", flag.ExitOnError)
-		checkinServer = checkinCmd.String("server", "https://ismsbackend.bitcoingames1346.com", "ISMS backend URL")
+		checkinServer = checkinCmd.String("server", "https://api.cloudanzen.com", "ISMS backend URL")
 	)
 
 	if len(os.Args) < 2 {
