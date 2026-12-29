@@ -1,6 +1,7 @@
 #!/bin/bash
 # Manzen MDM Agent — macOS install script
 # Usage: sudo bash install.sh --token <ONE_TIME_TOKEN>
+#        sudo bash install.sh --update   (replaces the agent, stays enrolled)
 set -euo pipefail
 
 RELEASE_OWNER="cloudanzen"
@@ -21,9 +22,11 @@ case "$(uname -m)" in
   *) echo "Unsupported macOS architecture: $(uname -m)"; exit 1 ;;
 esac
 
-AGENT_URL="https://github.com/${RELEASE_OWNER}/${RELEASE_REPO}/releases/latest/download/manzen-agent-${AGENT_ARCH}"
+AGENT_FILE="manzen-agent-${AGENT_ARCH}"
+RELEASE_URL="https://github.com/${RELEASE_OWNER}/${RELEASE_REPO}/releases/latest/download"
 
 TOKEN=""
+UPDATE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --token)
@@ -42,12 +45,16 @@ while [[ $# -gt 0 ]]; do
       SERVER_URL="$2"
       shift 2
       ;;
+    --update)
+      UPDATE=1
+      shift
+      ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
 
-if [[ -z "$TOKEN" ]]; then
-  echo "Usage: sudo bash install.sh --token <ENROLLMENT_TOKEN>"
+if [[ -z "$TOKEN" && -z "$UPDATE" ]]; then
+  echo "Usage: sudo bash install.sh --token <ENROLLMENT_TOKEN> | --update"
   exit 1
 fi
 
@@ -56,15 +63,40 @@ if [[ "$EUID" -ne 0 ]]; then
   exit 1
 fi
 
+if [[ -n "$UPDATE" && ! ( -f "$INSTALL_PATH" && -f "$PLIST_PATH" ) ]]; then
+  echo "This Mac has no agent to update. Install it with --token."
+  exit 1
+fi
+
 echo "==> Downloading Manzen MDM Agent..."
+# Only root can enter this folder, so nobody can swap the file before it is
+# checked and installed.
+TMP_DIR="$(mktemp -d /tmp/manzen-agent.XXXXXX)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+curl -fsSL "$RELEASE_URL/$AGENT_FILE" -o "$TMP_DIR/$AGENT_FILE"
+if ! curl -fsSL "$RELEASE_URL/checksums.txt" -o "$TMP_DIR/checksums.txt"; then
+  echo "The checksums of the release could not be loaded. Nothing was installed."
+  exit 1
+fi
+
+echo "==> Checking the download..."
+EXPECTED="$(awk -v file="$AGENT_FILE" '$2 == file { print $1 }' "$TMP_DIR/checksums.txt")"
+ACTUAL="$(shasum -a 256 "$TMP_DIR/$AGENT_FILE" | awk '{ print $1 }')"
+if [[ ! "$ACTUAL" =~ ^[0-9a-f]{64}$ || "$EXPECTED" != "$ACTUAL" ]]; then
+  echo "The download does not match the checksum of the release. Nothing was installed."
+  exit 1
+fi
+
 mkdir -p "$(dirname "$INSTALL_PATH")"
-TMP_AGENT="$(mktemp /tmp/manzen-agent.XXXXXX)"
-trap 'rm -f "$TMP_AGENT"' EXIT
-curl -fsSL "$AGENT_URL" -o "$TMP_AGENT"
-chmod +x "$TMP_AGENT"
-mv -f "$TMP_AGENT" "$INSTALL_PATH"
-TMP_AGENT=""
-trap - EXIT
+chmod 0755 "$TMP_DIR/$AGENT_FILE"
+mv -f "$TMP_DIR/$AGENT_FILE" "$INSTALL_PATH"
+
+if [[ -n "$UPDATE" ]]; then
+  echo "==> Restarting the agent..."
+  launchctl kickstart -k system/com.manzen.agent
+  "$INSTALL_PATH" version
+  exit 0
+fi
 
 echo "==> Enrolling device..."
 "$INSTALL_PATH" enroll --token "$TOKEN" --server "$SERVER_URL"

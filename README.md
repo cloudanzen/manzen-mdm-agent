@@ -63,13 +63,17 @@ LaunchDaemon installed — agent runs every 15 min forever
 Go to **Manzen → Integrations → Manzen MDM Agent**, create an enrollment token, and copy the install command. It looks like:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh \
-  -o /tmp/manzen-install.sh
-sudo bash /tmp/manzen-install.sh --token <YOUR_ONE_TIME_TOKEN>
+(
+  set -eu
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh -o "$dir/install.sh"
+  sudo bash "$dir/install.sh" --token <YOUR_ONE_TIME_TOKEN>
+)
 ```
 
 The script:
-1. Detects Apple Silicon or Intel architecture and downloads the matching binary for the latest GitHub release
+1. Detects Apple Silicon or Intel architecture and downloads the matching binary for the latest GitHub release. It installs the binary only if it matches the checksum in `checksums.txt` of that release
 2. Runs `manzen-agent enroll` to register the device and receive an API key
 3. Installs a `LaunchDaemon` at `/Library/LaunchDaemons/com.manzen.agent.plist` so the agent runs automatically on boot
 
@@ -77,17 +81,19 @@ Logs are written to `/var/log/manzen-agent.log`.
 
 ### Update a Mac that already has the agent
 
-The agent does not update itself. Replace the binary and restart the service. The Mac stays enrolled: no token is needed, and the record in Manzen stays the same.
+The agent does not update itself. Run the installer with `--update`. It replaces the binary, restarts the service and prints the new version. The Mac stays enrolled: no token is needed, and the record in Manzen stays the same.
 
 ```bash
-ARCH=$(uname -m | sed 's/x86_64/amd64/')
-curl -fsSL "https://github.com/cloudanzen/manzen-mdm-agent/releases/latest/download/manzen-agent-darwin-${ARCH}" -o /tmp/manzen-agent
-sudo install -m 0755 /tmp/manzen-agent /usr/local/bin/manzen-agent
-sudo launchctl kickstart -k system/com.manzen.agent
-manzen-agent version
+(
+  set -eu
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh -o "$dir/install.sh"
+  sudo bash "$dir/install.sh" --update
+)
 ```
 
-The agent checks in as soon as it starts, so the new results appear within a minute.
+If a download fails or does not match the checksum of the release, nothing changes and the old agent keeps running. The agent checks in as soon as it starts, so the new results appear within a minute.
 
 ---
 
