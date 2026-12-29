@@ -2,10 +2,14 @@ package collector
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The answers of sysadminctl on macOS 14.8.5, with its time stamp.
@@ -28,6 +32,16 @@ func TestReadScreenLock(t *testing.T) {
 		"state not known":    {answer("Unknown state for screenLock (x)"), nil},
 		"no answer":          {"", nil},
 		"number is too long": {answer("screenLock delay is 99999999999999999999 seconds"), nil},
+		// A long time that turned into a short one when it was multiplied.
+		"after 585 years":       {answer("screenLock delay is 18446744074 seconds"), &fail},
+		"without a time stamp":  {"screenLock delay is 300 seconds\n", &pass},
+		"only the beginning":    {answer("screenLock delay is immediately unavailable"), nil},
+		"off, or not":           {answer("screenLock is offline"), nil},
+		"a unit nobody knows":   {answer("screenLock delay is 5 minutes"), nil},
+		"more after the number": {answer("screenLock delay is 300 seconds or never"), nil},
+		"a negative number":     {answer("screenLock delay is -1 seconds"), nil},
+		"text before it":        {"error: screenLock is off", nil},
+		"two answers":           {answer("screenLock delay is 300 seconds") + answer("screenLock is off"), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := readScreenLock(test.answer); !reflect.DeepEqual(got, test.want) {
@@ -74,6 +88,45 @@ func TestUnknownScreenLockIsLeftOut(t *testing.T) {
 	}
 }
 
+// A command that hangs, or leaves a child that keeps its output open, must not
+// hold up the check-in.
+func TestLookupEndsInTime(t *testing.T) {
+	const limit = 300 * time.Millisecond
+	for name, script := range map[string]string{
+		"the command hangs":              "echo $$ > %s; exec sleep 30",
+		"its child hangs":                "sleep 30 & echo $! > %s; wait",
+		"it ends, but its child goes on": "sleep 30 & echo $! > %s; echo answer",
+		"it fails, but its child does":   "sleep 30 & echo $! > %s; exit 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "pid")
+			start := time.Now()
+			out := outputOf(limit, []string{"/bin/sh", "-c", fmt.Sprintf(script, file)})
+			if took := time.Since(start); took > limit+3*time.Second {
+				t.Errorf("took %s", took)
+			}
+			if out != "" {
+				t.Errorf("got %q from a command that did not end", out)
+			}
+			written, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// It is gone, not waiting in the background until the next check-in.
+			child := []string{"/bin/kill", "-0", strings.TrimSpace(string(written))}
+			for i := 0; exec.Command(child[0], child[1:]...).Run() == nil; i++ {
+				if i == 20 {
+					t.Fatal("the child still runs")
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		})
+	}
+	if out := outputOf(time.Minute, []string{"/bin/sh", "-c", "echo to stderr >&2"}); out != "to stderr\n" {
+		t.Errorf("a normal answer: got %q", out)
+	}
+}
+
 // Asks the Mac it runs on. CI sets LIVE_SCREEN_LOCK on its macOS runners, also
 // as root, because no other test covers the way from root to the person.
 func TestLiveScreenLock(t *testing.T) {
@@ -82,9 +135,10 @@ func TestLiveScreenLock(t *testing.T) {
 	}
 	uid, ok := consoleUser()
 	if !ok {
-		t.Fatal("nobody is signed in at the screen")
+		// The agent is right to say unknown then. There is nothing to compare.
+		t.Skip("nobody is signed in at the screen")
 	}
-	out := outputOf(screenLockCommand(uid, os.Geteuid()))
+	out := outputOf(lookupLimit, screenLockCommand(uid, os.Geteuid()))
 	got := checkScreenLock()
 	t.Logf("asked as uid %d for uid %d: %s, from %q", os.Geteuid(), uid, show(got), out)
 	if got == nil {
