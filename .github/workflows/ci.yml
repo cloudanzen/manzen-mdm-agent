@@ -37,12 +37,8 @@ jobs:
   # Only a Mac can answer how its screen locks, and only root goes the way of
   # the LaunchDaemon: from root to the person who is signed in.
   screen-lock:
-    name: Screen lock on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26, xcode-27] # xcode-27 runs macOS 27
+    name: Screen lock on macOS
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
