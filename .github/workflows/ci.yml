@@ -33,3 +33,28 @@ jobs:
 
       - name: Build (darwin-arm64)
         run: GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o dist/manzen-agent-darwin-arm64 ./cmd/agent
+
+  # Only a Mac can answer how its screen locks, and only root goes the way of
+  # the LaunchDaemon: from root to the person who is signed in.
+  screen-lock:
+    name: Screen lock on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27] # xcode-27 runs macOS 27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.22'
+
+      - name: Read the setting as root and as the signed-in person
+        run: |
+          sw_vers -productVersion
+          go test -c -o screenlock.test ./internal/collector
+          LIVE_SCREEN_LOCK=1 ./screenlock.test -test.run Live -test.v
+          sudo LIVE_SCREEN_LOCK=1 ./screenlock.test -test.run Live -test.v

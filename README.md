@@ -75,6 +75,20 @@ The script:
 
 Logs are written to `/var/log/manzen-agent.log`.
 
+### Update a Mac that already has the agent
+
+The agent does not update itself. Replace the binary and restart the service. The Mac stays enrolled: no token is needed, and the record in Manzen stays the same.
+
+```bash
+ARCH=$(uname -m | sed 's/x86_64/amd64/')
+curl -fsSL "https://github.com/cloudanzen/manzen-mdm-agent/releases/latest/download/manzen-agent-darwin-${ARCH}" -o /tmp/manzen-agent
+sudo install -m 0755 /tmp/manzen-agent /usr/local/bin/manzen-agent
+sudo launchctl kickstart -k system/com.manzen.agent
+manzen-agent version
+```
+
+The agent checks in as soon as it starts, so the new results appear within a minute.
+
 ---
 
 ## Build from source
@@ -120,12 +134,14 @@ Each check maps to an ISO 27001 Annex A control. Non-compliant checks automatica
 | Check | macOS command used | ISO control | Risk if failing |
 |---|---|---|---|
 | Disk encryption (FileVault) | `fdesetup status` | A.8.24 | HIGH impact |
-| Screen lock password | `defaults read com.apple.screensaver` | A.5.15 | MEDIUM impact |
+| Screen lock password, after 15 minutes at most | `sysadminctl -screenLock status`, asked as the signed-in person | A.5.15 | MEDIUM impact |
 | Host firewall | `socketfilterfw --getglobalstate` | A.8.20 | MEDIUM impact |
 | System Integrity Protection | `csrutil status` | A.8.7 | HIGH impact |
 | Automatic OS updates | `softwareupdate --schedule` | A.8.8 | MEDIUM impact |
 | Gatekeeper | `spctl --status` | A.8.7 | MEDIUM impact |
 | Antivirus (3rd party) | `ps aux` (scans for known AV processes) | A.8.7 | LOW impact |
+
+The screen lock belongs to the person who uses the Mac. If nobody is signed in, or the setting can't be read, the agent leaves the field out and the result is "unknown". That creates no risk.
 
 ---
 
@@ -155,7 +171,7 @@ manzen-mdm-agent/
 ### Key files explained
 
 **`internal/collector/collector.go`**  
-Runs each macOS CLI tool in a subprocess, parses stdout, and assembles a `Posture` struct. All fields are `bool`. Fails gracefully — if a command is unavailable the field defaults to `false`.
+Runs each macOS CLI tool in a subprocess, parses stdout, and assembles a `Posture` struct. All checks are `bool`. Fails gracefully — if a command is unavailable the field defaults to `false`. Only the screen lock can also be unknown (`screenlock.go`).
 
 **`internal/enroll/enroll.go`**  
 Sends hostname, OS version, and serial number plus the one-time token to `POST /api/agent/enroll`. On success, receives a `deviceId` and `apiKey` which are saved to `~/.manzen-agent/config.json` (or `/Library/Application Support/ManzenAgent/config.json` when running as root).

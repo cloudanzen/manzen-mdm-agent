@@ -23,7 +23,7 @@ type Posture struct {
 	OSVersion         string    `json:"osVersion"`
 	SerialNumber      string    `json:"serialNumber"`
 	DiskEncryption    bool      `json:"diskEncryptionEnabled"`
-	ScreenLock        bool      `json:"screenLockEnabled"`
+	ScreenLock        *bool     `json:"screenLockEnabled,omitempty"` // left out when unknown: the server refuses null
 	FirewallEnabled   bool      `json:"firewallEnabled"`
 	AntivirusEnabled  bool      `json:"antivirusEnabled"`
 	SystemIntegrity   bool      `json:"systemIntegrityProtectionEnabled"`
@@ -101,12 +101,6 @@ func serialNumber() string {
 // FileVault — fdesetup status returns "FileVault is On."
 func checkFilevault() bool {
 	return runAndContains("FileVault is On", "fdesetup", "status")
-}
-
-// Screen lock — check that screensaver password is required
-func checkScreenLock() bool {
-	out := run("defaults", "-currentHost", "read", "com.apple.screensaver", "askForPassword")
-	return strings.TrimSpace(out) == "1"
 }
 
 // Firewall — /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
