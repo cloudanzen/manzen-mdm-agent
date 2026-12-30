@@ -28,8 +28,41 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # Nobody is signed in here. The live check has nothing to ask then, and
+      # that is no failure (the check of the Mac below).
+      - name: Live check without a signed-in person
+        run: LIVE_SCREEN_LOCK=1 go test -run Live -v ./internal/collector
+
       - name: Build (linux-amd64)
         run: GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o dist/manzen-agent-linux-amd64 ./cmd/agent
 
       - name: Build (darwin-arm64)
         run: GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o dist/manzen-agent-darwin-arm64 ./cmd/agent
+
+  # Only a Mac can answer how its screen locks, and only root goes the way of
+  # the LaunchDaemon: from root to the person who is signed in.
+  screen-lock:
+    name: Screen lock on macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.22'
+
+      - name: Test
+        run: go test ./...
+
+      - name: Read the setting as root and as the signed-in person
+        shell: bash
+        run: |
+          sw_vers -productVersion
+          go test -c -o screenlock.test ./internal/collector
+          LIVE_SCREEN_LOCK=1 ./screenlock.test -test.run Live -test.v | tee live.txt
+          sudo LIVE_SCREEN_LOCK=1 ./screenlock.test -test.run Live -test.v | tee -a live.txt
+          if grep -q -- '--- SKIP' live.txt; then
+            echo '::warning title=Screen lock not checked::Nobody is signed in on this runner.'
+          fi

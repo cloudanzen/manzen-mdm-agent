@@ -63,17 +63,37 @@ LaunchDaemon installed — agent runs every 15 min forever
 Go to **Manzen → Integrations → Manzen MDM Agent**, create an enrollment token, and copy the install command. It looks like:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh \
-  -o /tmp/manzen-install.sh
-sudo bash /tmp/manzen-install.sh --token <YOUR_ONE_TIME_TOKEN>
+(
+  set -eu
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh -o "$dir/install.sh"
+  sudo bash "$dir/install.sh" --token <YOUR_ONE_TIME_TOKEN>
+)
 ```
 
 The script:
-1. Detects Apple Silicon or Intel architecture and downloads the matching binary for the latest GitHub release
+1. Detects Apple Silicon or Intel architecture and downloads the matching binary for the latest GitHub release. It installs the binary only if it matches the checksum in `checksums.txt` of that release
 2. Runs `manzen-agent enroll` to register the device and receive an API key
 3. Installs a `LaunchDaemon` at `/Library/LaunchDaemons/com.manzen.agent.plist` so the agent runs automatically on boot
 
 Logs are written to `/var/log/manzen-agent.log`.
+
+### Update a Mac that already has the agent
+
+The agent does not update itself. Run the installer with `--update`. It replaces the binary, restarts the service, or starts it if it was not running, and prints the new version. The Mac stays enrolled: no token is needed, and the record in Manzen stays the same.
+
+```bash
+(
+  set -eu
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/cloudanzen/manzen-mdm-agent/main/scripts/install.sh -o "$dir/install.sh"
+  sudo bash "$dir/install.sh" --update
+)
+```
+
+If a download fails or does not match the checksum of the release, nothing changes and the old agent keeps running. The agent checks in as soon as it starts, so the new results appear within a minute.
 
 ---
 
@@ -120,12 +140,14 @@ Each check maps to an ISO 27001 Annex A control. Non-compliant checks automatica
 | Check | macOS command used | ISO control | Risk if failing |
 |---|---|---|---|
 | Disk encryption (FileVault) | `fdesetup status` | A.8.24 | HIGH impact |
-| Screen lock password | `defaults read com.apple.screensaver` | A.5.15 | MEDIUM impact |
+| Screen lock password, after 15 minutes at most | `sysadminctl -screenLock status`, asked as the signed-in person | A.5.15 | MEDIUM impact |
 | Host firewall | `socketfilterfw --getglobalstate` | A.8.20 | MEDIUM impact |
 | System Integrity Protection | `csrutil status` | A.8.7 | HIGH impact |
 | Automatic OS updates | `softwareupdate --schedule` | A.8.8 | MEDIUM impact |
 | Gatekeeper | `spctl --status` | A.8.7 | MEDIUM impact |
 | Antivirus (3rd party) | `ps aux` (scans for known AV processes) | A.8.7 | LOW impact |
+
+The screen lock belongs to the person who uses the Mac. If nobody is signed in, or the setting can't be read, the agent leaves the field out and the result is "unknown". That creates no risk.
 
 ---
 
@@ -155,7 +177,7 @@ manzen-mdm-agent/
 ### Key files explained
 
 **`internal/collector/collector.go`**  
-Runs each macOS CLI tool in a subprocess, parses stdout, and assembles a `Posture` struct. All fields are `bool`. Fails gracefully — if a command is unavailable the field defaults to `false`.
+Runs each macOS CLI tool in a subprocess, parses stdout, and assembles a `Posture` struct. All checks are `bool`. Fails gracefully — if a command is unavailable the field defaults to `false`. Only the screen lock can also be unknown (`screenlock.go`).
 
 **`internal/enroll/enroll.go`**  
 Sends hostname, OS version, and serial number plus the one-time token to `POST /api/agent/enroll`. On success, receives a `deviceId` and `apiKey` which are saved to `~/.manzen-agent/config.json` (or `/Library/Application Support/ManzenAgent/config.json` when running as root).
