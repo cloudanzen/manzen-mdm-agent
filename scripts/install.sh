@@ -87,13 +87,28 @@ if [[ ! "$ACTUAL" =~ ^[0-9a-f]{64}$ || "$EXPECTED" != "$ACTUAL" ]]; then
   exit 1
 fi
 
+# Clear a "disabled" flag left by an earlier "unload -w", then start. bootout
+# can finish just after it returns, so retry the bootstrap once.
+start_service() {
+  launchctl enable "system/com.manzen.agent"
+  if ! launchctl bootstrap system "$PLIST_PATH" 2>/dev/null; then
+    sleep 2
+    launchctl bootstrap system "$PLIST_PATH"
+  fi
+}
+
 mkdir -p "$(dirname "$INSTALL_PATH")"
 chmod 0755 "$TMP_DIR/$AGENT_FILE"
 mv -f "$TMP_DIR/$AGENT_FILE" "$INSTALL_PATH"
 
 if [[ -n "$UPDATE" ]]; then
   echo "==> Restarting the agent..."
-  launchctl kickstart -k system/com.manzen.agent
+  # A service that is not loaded can't be restarted. Then start it from its file.
+  if ! launchctl kickstart -k system/com.manzen.agent 2>/dev/null && ! start_service; then
+    echo "The new agent is installed, but it does not run, so this Mac sends no check-ins."
+    echo "Restart this Mac. If that does not help, look at /var/log/manzen-agent.log."
+    exit 1
+  fi
   "$INSTALL_PATH" version
   exit 0
 fi
@@ -140,13 +155,7 @@ EOF
 chown root:wheel "$PLIST_PATH"
 chmod 0644 "$PLIST_PATH"
 
-# Clear a "disabled" flag left by an earlier "unload -w", then start. bootout
-# can finish just after it returns, so retry the bootstrap once.
-launchctl enable "system/com.manzen.agent"
-if ! launchctl bootstrap system "$PLIST_PATH" 2>/dev/null; then
-  sleep 2
-  launchctl bootstrap system "$PLIST_PATH"
-fi
+start_service
 
 echo ""
 echo "✅ Manzen MDM Agent installed and running."

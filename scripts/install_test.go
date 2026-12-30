@@ -131,8 +131,9 @@ func TestVerifiedAgentIsInstalled(t *testing.T) {
 			}
 			enrolled := strings.Contains(calls, "agent enroll --token one-time")
 			restarted := strings.Contains(calls, "launchctl kickstart -k system/com.manzen.agent")
-			if enrolled != (way == "install") || restarted != (way == "update") {
-				t.Errorf("enrolled %v, restarted %v:\n%s", enrolled, restarted, calls)
+			started := strings.Contains(calls, "launchctl bootstrap system "+m.plist)
+			if enrolled != (way == "install") || started != enrolled || restarted != (way == "update") {
+				t.Errorf("enrolled %v, started %v, restarted %v:\n%s", enrolled, started, restarted, calls)
 			}
 		})
 	}
@@ -166,6 +167,41 @@ func TestNothingChangesWithoutAVerifiedAgent(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A service that is not loaded can't be restarted, so the update starts it. If
+// that fails too, the person learns that the new agent doesn't run (BUG-346).
+func TestUpdateWithoutARunningService(t *testing.T) {
+	for name, test := range map[string]struct {
+		fails  string
+		starts bool
+	}{
+		"it can be started":   {"kickstart", true},
+		"it can't be started": {"kickstart|bootstrap", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t)
+			m.write("bin/manzen-agent", "old agent")
+			m.write("agent.plist", "old service")
+			m.write("served/"+agentFile, newAgent)
+			m.write("served/checksums.txt", checksumOf(newAgent))
+			m.write("stubs/launchctl", "#!/bin/sh\necho \"launchctl $*\" >> \"$CALLS\"\ncase \"$1\" in "+test.fails+") exit 113 ;; esac\n")
+			out, calls, ok := m.run("--update")
+			if m.installed() != newAgent {
+				t.Fatalf("not installed: %s", out)
+			}
+			if !strings.Contains(calls, "launchctl bootstrap system "+m.plist) || strings.Contains(calls, "enroll") {
+				t.Errorf("want a start without an enrollment:\n%s", calls)
+			}
+			if plist, _ := os.ReadFile(m.plist); string(plist) != "old service" {
+				t.Errorf("the service file changed: %s", plist)
+			}
+			explained := strings.Contains(out, "it does not run") && strings.Contains(out, "/var/log/manzen-agent.log")
+			if ok != test.starts || explained == test.starts || strings.Contains(calls, "agent version") != test.starts {
+				t.Errorf("succeeded %v, explained %v:\n%s%s", ok, explained, out, calls)
+			}
+		})
 	}
 }
 

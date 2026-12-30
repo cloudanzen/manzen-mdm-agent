@@ -81,7 +81,7 @@ Logs are written to `/var/log/manzen-agent.log`.
 
 ### Update a Mac that already has the agent
 
-The agent does not update itself. Run the installer with `--update`. It replaces the binary, restarts the service and prints the new version. The Mac stays enrolled: no token is needed, and the record in Manzen stays the same.
+The agent does not update itself. Run the installer with `--update`. It replaces the binary, restarts the service, or starts it if it was not running, and prints the new version. The Mac stays enrolled: no token is needed, and the record in Manzen stays the same.
 
 ```bash
 (
